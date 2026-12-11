@@ -29,7 +29,7 @@ class MinHeap:
 
     def pop_min(self):
         if not self.data:
-            return IndexError("data is empty")
+            raise IndexError("data is empty")
 
         minimum = self.data[0]
         last = self .data.pop()
