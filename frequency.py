@@ -13,3 +13,9 @@ def count_bytes(path):
         counts[byte] += 1
     return counts
 
+
+def count_data(data):
+    counts = [0] * 256
+    for byte in data:
+        counts[byte] += 1
+    return counts

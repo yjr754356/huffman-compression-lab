@@ -1,7 +1,7 @@
 #实现哈夫曼压缩和解压
 
 from min_heap import MinHeap
-from frequency import count_bytes
+from frequency import count_bytes, count_data
 
 class HuffmanNode:
     def __init__(self,frequency, byte_value=None, left=None, right=None):
@@ -197,3 +197,29 @@ def decompress_file(source_path, output_path):
 
     with open(output_path, "wb") as out:
         out.write(original)
+
+
+def compress_bytes(data):
+    counts = count_data(data)
+    root = build_huffman_tree(counts)
+    codes = build_codebook(root)
+    packed, bit_count = pack_bits(data, codes)
+
+    symbols = [(byte_value, frequency)
+               for byte_value, frequency in enumerate(counts)
+               if frequency > 0]
+
+    out = bytearray(b"HUF1")
+    out.extend(bit_count.to_bytes(8, "little"))
+    out.extend(len(symbols).to_bytes(2, "little"))
+    for byte_value, frequency in symbols:
+        out.append(byte_value)
+        out.extend(frequency.to_bytes(8, "little"))
+    out.extend(packed)
+    return bytes(out)
+
+
+def decompress_bytes(data):
+    counts, bit_count, payload = parse_huf(data)
+    root = build_huffman_tree(counts)
+    return decode_payload(root, payload, bit_count)
