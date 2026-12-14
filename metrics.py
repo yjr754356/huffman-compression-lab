@@ -32,3 +32,17 @@ def analyze_huf(path):
         "compression_ratio": compression_ratio,
     }
 
+def entropy_from_counts(counts):
+    total = sum(counts)
+    if total == 0:
+        return 0.0
+
+    entropy = 0.0
+    for frequency in counts:
+        if frequency > 0:
+            p = frequency / total
+            entropy -= p * math.log2(p)
+
+    return 0.0 if entropy == 0 else entropy
+
+

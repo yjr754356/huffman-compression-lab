@@ -5,17 +5,20 @@
 4. 遍历读出的字节。每读到一个 byte，就执行 counts[byte] += 1。循环结束后，在循环外写 return counts，然后保存。
 比如 A 的字节值是 65，每读到一个 A，就给 counts[65] 加 1。'''
 
-def count_bytes(path):
+def count_data(data):
     counts = [0] * 256
-    with open (path, "rb") as file:
-        data = file.read()
     for byte in data:
         counts[byte] += 1
     return counts
 
 
-def count_data(data):
+def count_bytes(path, block_size=64 * 1024):
     counts = [0] * 256
-    for byte in data:
-        counts[byte] += 1
+    with open(path, "rb") as file:
+        while True:
+            block = file.read(block_size)
+            if not block:
+                break
+            for byte in block:
+                counts[byte] += 1
     return counts

@@ -32,4 +32,3 @@ class StageOneTests(unittest.TestCase):
         self.assertEqual(heap.data, [])
         with self.assertRaises(IndexError):
             heap.pop_min()
-            

@@ -1,5 +1,5 @@
 #实现哈夫曼压缩和解压
-
+from pathlib import Path
 from min_heap import MinHeap
 from frequency import count_bytes, count_data
 
@@ -76,12 +76,8 @@ def pack_bits(data, codes):
 
     return bytes(out), bit_count
 
-#把压缩数据保存成 .huf 文件
-def compress_file(source_path, target_path):
-    counts = count_bytes(source_path)
-    with open(source_path, "rb") as file:
-        data = file.read()
-
+def compress_bytes(data):
+    counts = count_data(data)
     root = build_huffman_tree(counts)
     codes = build_codebook(root)
     packed, bit_count = pack_bits(data, codes)
@@ -90,14 +86,48 @@ def compress_file(source_path, target_path):
                for byte_value, frequency in enumerate(counts)
                if frequency > 0]
 
-    with open(target_path, "wb") as out:
-        out.write(b"HUF1")
-        out.write(bit_count.to_bytes(8, "little"))
-        out.write(len(symbols).to_bytes(2, "little"))
+    out = bytearray(b"HUF1")
+    out.extend(bit_count.to_bytes(8, "little"))
+    out.extend(len(symbols).to_bytes(2, "little"))
+    for byte_value, frequency in symbols:
+        out.append(byte_value)
+        out.extend(frequency.to_bytes(8, "little"))
+    out.extend(packed)
+    return bytes(out)
+
+def decompress_bytes(data):
+    counts, bit_count, payload = parse_huf(data)
+    root = build_huffman_tree(counts)
+    return decode_payload(root, payload, bit_count)
+
+#把压缩数据保存成 .huf 文件
+def compress_file(source_path, target_path, block_size=64 * 1024):
+    counts = count_bytes(source_path, block_size=block_size)
+    root = build_huffman_tree(counts)
+    codes = build_codebook(root)
+
+    bit_count = sum(
+        counts[byte_value] * len(codes[byte_value])
+        for byte_value in range(256)
+        if counts[byte_value] > 0
+    )
+
+    symbols = [(byte_value, frequency)
+               for byte_value, frequency in enumerate(counts)
+               if frequency > 0]
+
+    with open(source_path, "rb") as source, open(target_path, "wb") as output:
+        output.write(b"HUF1")
+        output.write(bit_count.to_bytes(8, "little"))
+        output.write(len(symbols).to_bytes(2, "little"))
         for byte_value, frequency in symbols:
-            out.write(bytes([byte_value]))
-            out.write(frequency.to_bytes(8, "little"))
-        out.write(packed)
+            output.write(bytes([byte_value]))
+            output.write(frequency.to_bytes(8, "little"))
+
+        chunks = iter(lambda: source.read(block_size), b"")
+        for packed_block in pack_bits_stream(chunks, codes):
+            output.write(packed_block)
+
 
 #从 .huf 文件读回频次表和压缩数据
 def parse_huf(data):
@@ -189,37 +219,37 @@ def decode_payload(root, payload, bit_count):
 def decompress_file(source_path, output_path):
     with open(source_path, "rb") as file:
         data = file.read()
-
-    counts, bit_count, payload = parse_huf(data)
-
-    root = build_huffman_tree(counts)
-    original = decode_payload(root, payload, bit_count)
-
-    with open(output_path, "wb") as out:
-        out.write(original)
+    original = decompress_bytes(data)
+    Path(output_path).write_bytes(original)
 
 
-def compress_bytes(data):
-    counts = count_data(data)
-    root = build_huffman_tree(counts)
-    codes = build_codebook(root)
-    packed, bit_count = pack_bits(data, codes)
+def pack_bits_stream(chunks, codes):
+    out = bytearray()
+    buffer = 0
+    used = 0
+    bit_count = 0
 
-    symbols = [(byte_value, frequency)
-               for byte_value, frequency in enumerate(counts)
-               if frequency > 0]
+    for chunk in chunks:
+        for byte_value in chunk:
+            code = codes[byte_value]
+            if code is None:
+                raise ValueError(f"byte {byte_value} has no code")
 
-    out = bytearray(b"HUF1")
-    out.extend(bit_count.to_bytes(8, "little"))
-    out.extend(len(symbols).to_bytes(2, "little"))
-    for byte_value, frequency in symbols:
-        out.append(byte_value)
-        out.extend(frequency.to_bytes(8, "little"))
-    out.extend(packed)
-    return bytes(out)
+            for bit in code:
+                buffer = (buffer << 1) | int(bit)
+                used += 1
+                bit_count += 1
+                if used == 8:
+                    out.append(buffer)
+                    buffer = 0
+                    used = 0
 
+        if out:
+            yield bytes(out)
+            out.clear()
 
-def decompress_bytes(data):
-    counts, bit_count, payload = parse_huf(data)
-    root = build_huffman_tree(counts)
-    return decode_payload(root, payload, bit_count)
+    if used > 0:
+        out.append(buffer << (8 - used))
+        yield bytes(out)
+
+    return bit_count
